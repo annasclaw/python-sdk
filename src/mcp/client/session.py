@@ -250,6 +250,16 @@ class MessageHandlerFnT(Protocol):
 
 
 async def _default_message_handler(message: IncomingMessage) -> None:
+    """Default handler for incoming server notifications and transport-level exceptions.
+
+    Server notifications are silently acknowledged; transport-level Exception items
+    (e.g. httpx.ReadTimeout from streamablehttp_client when sse_read_timeout
+    fires) are re-raised so they propagate out of the receive loop instead of leaving
+    send_request awaiters to hang indefinitely. See
+    https://github.com/modelcontextprotocol/python-sdk/issues/1401.
+    """
+    if isinstance(message, Exception):
+        raise message
     await anyio.lowlevel.checkpoint()
 
 
