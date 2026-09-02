@@ -31,10 +31,10 @@ from mcp_types.version import LATEST_MODERN_VERSION
 from starlette.types import Receive, Scope, Send
 
 from mcp.client.streamable_http import (
-    _compute_backoff_delay_ms,
     MAX_RECONNECTION_ATTEMPTS,
     RequestContext,
     StreamableHTTPTransport,
+    _compute_backoff_delay_ms,
     streamable_http_client,
 )
 from mcp.server import Server
@@ -779,4 +779,3 @@ def test_compute_backoff_delay_ms_no_regression_for_zero_attempt() -> None:
     """Attempt 0 stays close to base (no doubling) so a healthy re-establishment isn't penalised."""
     samples = [_compute_backoff_delay_ms(0, 100) for _ in range(20)]
     assert all(75 <= s <= 125 for s in samples), f"jittered 100ms base out of range: {samples}"
-
