@@ -31,6 +31,7 @@ from mcp_types.version import LATEST_MODERN_VERSION
 from starlette.types import Receive, Scope, Send
 
 from mcp.client.streamable_http import (
+    _compute_backoff_delay_ms,
     MAX_RECONNECTION_ATTEMPTS,
     RequestContext,
     StreamableHTTPTransport,
@@ -748,3 +749,34 @@ async def test_resolving_an_abandoned_request_after_the_reader_closed_is_contain
                 _abandoned_request_context(http, send), "evt-7", None, MAX_RECONNECTION_ATTEMPTS
             )
     send.close()
+
+
+@pytest.mark.parametrize(
+    ("attempt", "base_delay_ms", "expected_floor", "expected_ceiling"),
+    [
+        # Attempt 0: a single base delay ± 25% jitter
+        (0, 1000, 750, 1250),
+        # Attempt 1: 2x base = 2000ms ± 25%
+        (1, 1000, 1500, 2500),
+        # Attempt 3: 8x = 8000ms ± 25%
+        (3, 1000, 6000, 10000),
+        # Large attempt is capped at MAX_RECONNECTION_DELAY_MS (30s) ± 25%
+        (10, 1000, 22500, 37500),
+    ],
+)
+def test_compute_backoff_delay_ms_grows_then_caps(
+    attempt: int, base_delay_ms: int, expected_floor: int, expected_ceiling: int
+) -> None:
+    """Bounded exponential backoff: doubles per attempt, capped, with ±25% jitter."""
+    for _ in range(50):  # sample jitter range
+        delay = _compute_backoff_delay_ms(attempt, base_delay_ms)
+        assert expected_floor <= delay <= expected_ceiling, (
+            f"attempt={attempt} base={base_delay_ms} -> {delay} not in [{expected_floor}, {expected_ceiling}]"
+        )
+
+
+def test_compute_backoff_delay_ms_no_regression_for_zero_attempt() -> None:
+    """Attempt 0 stays close to base (no doubling) so a healthy re-establishment isn't penalised."""
+    samples = [_compute_backoff_delay_ms(0, 100) for _ in range(20)]
+    assert all(75 <= s <= 125 for s in samples), f"jittered 100ms base out of range: {samples}"
+
